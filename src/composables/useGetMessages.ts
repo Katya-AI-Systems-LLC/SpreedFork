@@ -42,6 +42,7 @@ type GetMessagesContext = {
 }
 
 const GET_MESSAGES_CONTEXT_KEY: InjectionKey<GetMessagesContext> = Symbol.for('GET_MESSAGES_CONTEXT')
+// TOREMOVE in main branch
 const experimentalChatRelay = (getTalkConfig('local', 'experiments', 'enabled') ?? 0) & CONFIG.EXPERIMENTAL.CHAT_RELAY
 
 /**
@@ -169,6 +170,7 @@ export function useGetMessagesProvider() {
 	EventBus.on('route-change', onRouteChange)
 	EventBus.on('set-context-id-to-bottom', setContextIdToBottom)
 	EventBus.on('signaling-supported-features', checkChatRelaySupport)
+	EventBus.on('should-refresh-chat-messages', tryAbortChatRelay)
 
 	/** Every 30 seconds we remove expired messages from the store */
 	expirationInterval = setInterval(() => {
@@ -182,6 +184,7 @@ export function useGetMessagesProvider() {
 		EventBus.off('set-context-id-to-bottom', setContextIdToBottom)
 		EventBus.off('signaling-message-received', addMessageFromChatRelay)
 		EventBus.off('signaling-supported-features', checkChatRelaySupport)
+		EventBus.off('should-refresh-chat-messages', tryAbortChatRelay)
 
 		store.dispatch('cancelPollNewMessages', { requestId: currentToken.value })
 		stopChatRelay()
@@ -576,6 +579,8 @@ export function useGetMessagesProvider() {
 	function checkChatRelaySupport(features: string[]) {
 		if (experimentalChatRelay && features.includes('chat-relay')) {
 			chatRelaySupported = true
+		} else {
+			chatRelaySupported = false
 		}
 	}
 
@@ -586,7 +591,6 @@ export function useGetMessagesProvider() {
 		if (currentToken.value) {
 			// it might have been set already, ensure we cancel it
 			store.dispatch('cancelPollNewMessages', { requestId: currentToken.value })
-			stopChatRelay()
 		}
 		chatRelayEnabled = true
 		EventBus.on('signaling-message-received', addMessageFromChatRelay)
@@ -618,6 +622,18 @@ export function useGetMessagesProvider() {
 	function stopChatRelay() {
 		chatRelayEnabled = false
 		EventBus.off('signaling-message-received', addMessageFromChatRelay)
+	}
+
+	/**
+	 * This is needed when something went wrong after starting chat relay
+	 * and the server is no longer sending us messages events
+	 * so we need to abort it to continue getting messages via polling
+	 */
+	function tryAbortChatRelay() {
+		if (chatRelayEnabled && chatRelaySupported) {
+			stopChatRelay()
+			pollNewMessages(currentToken.value)
+		}
 	}
 
 	provide(GET_MESSAGES_CONTEXT_KEY, {

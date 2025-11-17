@@ -1113,7 +1113,7 @@ Signaling.Standalone.prototype.helloResponseReceived = function(data) {
 		for (i = 0; i < features.length; i++) {
 			this.features[features[i]] = true
 		}
-		this._trigger('supportedFeatures', Object.keys(this.features))
+		this._trigger('supportedFeatures', features)
 	}
 
 	if (!this.settings.helloAuthParams.internal
@@ -1432,9 +1432,9 @@ Signaling.Standalone.prototype.processRoomMessageEvent = function(token, data) {
 	switch (data.type) {
 		case 'chat':
 			if ('comment' in data.chat) {
-				EventBus.emit('signaling-message-received', { token, message: data.chat.comment })
+				EventBus.emit('signaling-message-received', { token, message: { ...data.chat.comment, token } })
 			} else {
-				// FIXME this is not listened to
+				// TOREMOVE after HPB next release
 				EventBus.emit('should-refresh-chat-messages')
 			}
 			break
